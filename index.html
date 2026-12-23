@@ -59,6 +59,7 @@ footer{text-align:center;margin-top:24px;font-size:.85rem;overflow-wrap:anywhere
 <input id="shop" placeholder="المحل ورقم الفاتورة (اختياري)" aria-label="المحل ورقم الفاتورة">
 <input id="date" type="date" aria-label="التاريخ" required>
 <button id="save" disabled>حفظ</button>
+<button type="button" id="cancel" hidden>إلغاء التعديل</button>
 </form>
 <p id="msg" role="status">جاري تحميل بياناتك…</p>
 <ul id="list"></ul>
@@ -86,7 +87,7 @@ function login(){
   if(!API)return;
   $("share").hidden=false;
   try{code=localStorage.getItem("code")||"";user=localStorage.getItem("user")||""}catch(e){}
-  if(!user){const f=document.createElement("form");f.innerHTML='<input placeholder="اسمك" required><input placeholder="كود الدخول" required><button>دخول</button>';
+  if(!user){const f=document.createElement("form");f.innerHTML='<input placeholder="اسمك" required><input type="password" placeholder="كود الدخول" required><button>دخول</button>';
     f.onsubmit=e=>{e.preventDefault();user=f[0].value.trim();code=f[1].value.trim();localStorage.setItem("user",user);localStorage.setItem("code",code);f.remove();flush()};$("f").before(f)}
   else if(!code){localStorage.removeItem("user");login()}
 }
@@ -100,7 +101,7 @@ async function flush(){
   }}catch(e){$("msg").textContent=e.message==="code"?"كود الدخول غلط. اقفل التطبيق وافتحه واكتبه تاني.":"في عمليات لسه ما اتبعتتش، هتتبعت لما تفتح والنت شغال."}
   flushing=false;
 }
-let type="out",items=[],photo=null,job=0,db=null;
+let editId=null,dupKey="",type="out",items=[],photo=null,job=0,db=null;
 const fmt=n=>n.toLocaleString("en-US",{maximumFractionDigits:2});
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 $("date").value=today();
@@ -111,7 +112,9 @@ function tx(mode,fn){return new Promise((ok,no)=>{const t=db.transaction("e",mod
 async function load(){items=(await tx("readonly",s=>s.getAll())).filter(x=>!x.gone);render()}
 function sync(busy){$("save").disabled=!db||busy}
 function clearPhoto(){job++;photo=null;$("photo").value="";$("prev").hidden=true;$("scan").textContent="";$("save").textContent="حفظ";sync(false)}
-$("drop").onclick=clearPhoto;
+$("drop").onclick=()=>{clearPhoto();if(editId)$("save").textContent="حفظ التعديل"};
+function endEdit(){editId=null;dupKey="";$("cancel").hidden=true;$("amount").value=$("note").value=$("shop").value="";$("date").value=today();clearPhoto()}
+$("cancel").onclick=endEdit;
 async function shrink(file){
   const bmp=await createImageBitmap(file),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");
   c.width=bmp.width*k;c.height=bmp.height*k;c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
@@ -200,25 +203,33 @@ function render(){
   $("list").replaceChildren(...[...items].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at).map(x=>{
     const li=el("li",""),top=el("div","","row"),bot=el("div","","row"),info=el("small",x.date+(x.shop?"، "+x.shop:""));
     top.append(el("b",x.note),el("span",(x.type==="in"?"+ ":"- ")+fmt(x.amount),"amt "+x.type));
+    const ed=el("button","تعديل");
+    ed.onclick=()=>{clearPhoto();editId=x.id;dupKey="";setType(x.type);$("amount").value=x.amount;$("note").value=x.note;$("shop").value=x.shop;$("date").value=x.date;$("cancel").hidden=false;$("save").textContent="حفظ التعديل";$("f").scrollIntoView()};
     const del=el("button","حذف");
     del.onclick=async()=>{
       if(del.textContent==="حذف"){del.textContent="اضغط تاني للتأكيد";setTimeout(()=>del.textContent="حذف",3000);return}
       try{await tx("readwrite",t=>API?t.put({...x,img:null,gone:true,sent:false}):t.delete(x.id));await load();flush()}catch(e){$("msg").textContent="الحذف ما تمش. جرّب تاني."}
     };
     if(x.img){const a=el("a","تنزيل الفاتورة");a.href=x.img;a.download="invoice-"+x.date+".jpg";info.append(el("br",""),a)}
-    bot.append(info,del);li.append(top,bot);return li;
+    bot.append(info,ed,del);li.append(top,bot);return li;
   }));
 }
 $("f").onsubmit=async e=>{
   e.preventDefault();
   const amount=Number($("amount").value.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".").replace(/[,٬]/g,""));
   if(!(amount>0)){$("msg").textContent="اكتب مبلغ صحيح أكبر من صفر.";return}
+  const old=items.find(x=>x.id===editId),date=$("date").value,shop=$("shop").value.trim(),img=photo||old?.img||null;
+  const same=items.find(x=>x.id!==editId&&x.type===type&&((img&&x.img===img)||(x.amount===amount&&x.date===date&&x.shop.trim()===shop)));
+  const key=[type,amount,date,shop].join("|");
+  if(same&&dupKey!==key){dupKey=key;$("scan").textContent="انتبه: في عملية شبه دي متسجلة ("+same.note+"، "+fmt(same.amount)+"، "+same.date+"). لو مش مكررة اضغط الحفظ تاني.";$("scan").scrollIntoView({block:"center"});return}
   sync(true);
   try{
-    await tx("readwrite",s=>s.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,amount,note:$("note").value.trim(),shop:$("shop").value.trim(),date:$("date").value,at:Date.now(),img:photo,sent:false}));
-    $("amount").value=$("note").value=$("shop").value="";clearPhoto();await load();flush();
-  }catch(err){$("msg").textContent="الحفظ ما تمش. ممكن مساحة التلفون خلصت."}
-  sync(false);
+    await tx("readwrite",s=>{
+      if(old)API?s.put({...old,img:null,gone:true,sent:false}):s.delete(old.id);
+      s.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,amount,note:$("note").value.trim(),shop,date,at:old?old.at:Date.now(),img,sent:false});
+    });
+    endEdit();await load();flush();
+  }catch(err){$("msg").textContent="الحفظ ما تمش. ممكن مساحة التلفون خلصت.";sync(false)}
 };
 function save(name,text,mime){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click()}
 $("csv").onclick=()=>{
