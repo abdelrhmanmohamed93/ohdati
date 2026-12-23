@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>عهدتي</title>
+<meta name="claude:search" content="تطبيق للتلفون لمتابعة العهدة ومشتريات العمل. تسجل المبالغ المستلمة والمصروفات وتشوف المتبقي. A petty cash and purchases tracker in Arabic.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14231f;--mute:#5d6f69;--line:#d5dfdb;--brand:#0f5c4c;--on:#fff;--out:#a8432a;box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1816;--card:#18231f;--ink:#e8f0ed;--mute:#9bafa8;--line:#2c3b36;--brand:#5cc2a8;--on:#08201a;--out:#f0927a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1816;--card:#18231f;--ink:#e8f0ed;--mute:#9bafa8;--line:#2c3b36;--brand:#5cc2a8;--on:#08201a;--out:#f0927a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+header{background:var(--brand);color:var(--on);border-radius:18px;padding:20px}
+#bal{font-size:2.6rem;font-weight:700;line-height:1.3}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center}
+form,li{background:var(--card);border:1px solid var(--line);border-radius:12px}
+form{padding:14px;margin:14px 0;display:grid;gap:10px}
+input,button{font:inherit;color:inherit;width:100%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:8px 12px}
+button{cursor:pointer;font-weight:600}
+button[aria-pressed=true],#save{background:var(--brand);color:var(--on);border-color:var(--brand)}
+button:disabled{opacity:.5}
+ul{list-style:none;padding:0;display:grid;gap:8px}
+li{padding:10px 14px}
+small{color:var(--mute);display:block}
+.amt{font-weight:700;white-space:nowrap;color:var(--brand)}
+.amt.out{color:var(--out)}
+li button{width:auto;min-height:32px;padding:2px 10px;font-size:.8rem;color:var(--out)}
+#prev img{max-width:100%;max-height:220px;display:block;margin:0 auto 8px}
+#plabel{font-weight:600}
+#scan{margin:0;color:var(--mute)}
+a{color:var(--brand)}
+main>button{margin-bottom:8px}
+footer{text-align:center;margin-top:24px;font-size:.85rem;overflow-wrap:anywhere}
+#share{font-size:.85rem;color:var(--mute)}
+#report{display:none}
+@media print{:root{--bg:#fff;--ink:#000}main{display:none}#report{display:block;padding:12px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:4px;text-align:right}}
+#msg{color:var(--mute);text-align:center}
+</style>
+</head>
+<body>
+<main>
+<p id="share" hidden>تنبيه: العمليات وصور الفواتير بتتبعت لصاحب التطبيق، والصور بتتقرأ بخدمة Google Gemini.</p>
+<header>
+<div>المتبقي من العهدة (ريال)</div>
+<div id="bal">…</div>
+<div class="row"><span>المستلم: <b id="in">0</b></span><span>المصروف: <b id="outs">0</b></span></div>
+</header>
+<form id="f">
+<div class="row"><button type="button" id="tOut" aria-pressed="true">مصروف</button><button type="button" id="tIn" aria-pressed="false">عهدة مستلمة</button></div>
+<label for="photo" id="plabel">📷 أرفق صورة الفاتورة أو السند</label>
+<input id="photo" type="file" accept="image/*">
+<div id="prev" hidden><img id="thumb" alt="الفاتورة المرفقة"><button type="button" id="drop">إزالة الصورة</button></div>
+<p id="scan" role="status"></p>
+<input id="amount" inputmode="decimal" placeholder="المبلغ" aria-label="المبلغ" required>
+<input id="note" placeholder="البيان (اشتريت إيه؟)" aria-label="البيان" required>
+<input id="shop" placeholder="المحل ورقم الفاتورة (اختياري)" aria-label="المحل ورقم الفاتورة">
+<input id="date" type="date" aria-label="التاريخ" required>
+<button id="save" disabled>حفظ</button>
+</form>
+<p id="msg" role="status">جاري تحميل بياناتك…</p>
+<ul id="list"></ul>
+<button type="button" id="pdf">تقرير أسبوعي PDF</button>
+<button type="button" id="csv">تقرير Excel (CSV)</button>
+<button type="button" id="backup">نسخة احتياطية</button>
+<label for="restore">استرجاع نسخة احتياطية</label>
+<input id="restore" type="file" accept=".json">
+<footer dir="ltr">by AbdElRhmanMohamed<br><a href="mailto:abdelrhmanmohamedsalah93@gmail.com">abdelrhmanmohamedsalah93@gmail.com</a><br><a href="https://wa.me/966545541054" target="_blank" rel="noopener">WhatsApp 0545541054</a></footer>
+</main>
+<section id="report"></section>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+// حط هنا رابط Apps Script
+const API="https://script.google.com/macros/s/AKfycbxBQ7iiz8q2wLThIQDZf7BgEc6RAa90p24KlbqJRlQDBFf4a6YNTyO5OieiTWffzAgH/exec";
+let code="",user="";
+async function call(body){
+  const res=await fetch(API,{method:"POST",body:JSON.stringify({...body,code,user})});
+  const j=await res.json();
+  if(j.error){localStorage.removeItem("code");throw new Error(j.error)}
+  return j;
+}
+function login(){
+  if(!API)return;
+  $("share").hidden=false;
+  try{code=localStorage.getItem("code")||"";user=localStorage.getItem("user")||""}catch(e){}
+  if(!user){const f=document.createElement("form");f.innerHTML='<input placeholder="اسمك" required><input placeholder="كود الدخول" required><button>دخول</button>';
+    f.onsubmit=e=>{e.preventDefault();user=f[0].value.trim();code=f[1].value.trim();localStorage.setItem("user",user);localStorage.setItem("code",code);f.remove();flush()};$("f").before(f)}
+  else if(!code){localStorage.removeItem("user");login()}
+}
+let flushing=false;
+async function flush(){
+  if(!API||!code||flushing)return;flushing=true;
+  try{for(const x of await tx("readonly",s=>s.getAll())){
+    if(x.sent!==false)continue;
+    await call(x.gone?{action:"delete",id:x.id}:{action:"save",id:x.id,x});
+    await tx("readwrite",s=>x.gone?s.delete(x.id):s.put({...x,sent:true}));
+  }}catch(e){$("msg").textContent=e.message==="code"?"كود الدخول غلط. اقفل التطبيق وافتحه واكتبه تاني.":"في عمليات لسه ما اتبعتتش، هتتبعت لما تفتح والنت شغال."}
+  flushing=false;
+}
+let type="out",items=[],photo=null,job=0,db=null;
+const fmt=n=>n.toLocaleString("en-US",{maximumFractionDigits:2});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+$("date").value=today();
+function setType(t){type=t;$("tOut").setAttribute("aria-pressed",t==="out");$("tIn").setAttribute("aria-pressed",t==="in");$("note").placeholder=t==="out"?"البيان (اشتريت إيه؟)":"البيان (مثلاً: عهدة من المحاسبة)"}
+$("tOut").onclick=()=>setType("out");
+$("tIn").onclick=()=>setType("in");
+function tx(mode,fn){return new Promise((ok,no)=>{const t=db.transaction("e",mode),q=fn(t.objectStore("e"));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})}
+async function load(){items=(await tx("readonly",s=>s.getAll())).filter(x=>!x.gone);render()}
+function sync(busy){$("save").disabled=!db||busy}
+function clearPhoto(){job++;photo=null;$("photo").value="";$("prev").hidden=true;$("scan").textContent="";$("save").textContent="حفظ";sync(false)}
+$("drop").onclick=clearPhoto;
+async function shrink(file){
+  const bmp=await createImageBitmap(file),k=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=document.createElement("canvas");
+  c.width=bmp.width*k;c.height=bmp.height*k;c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),"image/jpeg",.85));
+}
+function zatca(text){
+  const b=Uint8Array.from(atob(text.trim()),c=>c.charCodeAt(0)),o={};
+  for(let i=0;i+1<b.length;i+=2+b[i+1])o[b[i]]=new TextDecoder().decode(b.slice(i+2,i+2+b[i+1]));
+  return o;
+}
+async function readQR(blob){
+  const bmp=await createImageBitmap(blob),c=document.createElement("canvas");
+  c.width=bmp.width;c.height=bmp.height;const g=c.getContext("2d");g.drawImage(bmp,0,0);
+  const q=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+  return q&&zatca(q.data);
+}
+let worker=null;
+async function ocr(blob){
+  if(!window.Tesseract)await new Promise((ok,no)=>{const x=document.createElement("script");x.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";x.onload=ok;x.onerror=()=>{x.remove();no()};document.head.append(x)});
+  worker??=await Tesseract.createWorker("ara+eng");
+  return (await worker.recognize(blob)).data.text;
+}
+function guess(text){
+  const lines=text.replace(/[\u200e\u200f]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/٫/g,".").replace(/[,٬](?=\d{3})/g,"").split("\n").map(l=>l.trim()).filter(Boolean);
+  const money=l=>(l.match(/\d+\.\d{2}(?!\d)/g)||[]).map(Number);
+  let found=lines.filter(l=>/الإجمالي|الاجمالي|المجموع|المبلغ|total|amount/i.test(l)&&!/sub|قبل/i.test(l)).flatMap(money);
+  if(!found.length)found=lines.flatMap(money);
+  let date="";
+  for(const l of lines){
+    let m=l.match(/(20\d\d)[-\/.](\d{1,2})[-\/.](\d{1,2})/),y,mo,d;
+    if(m)[,y,mo,d]=m;
+    else if(m=l.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d\d)/))[,d,mo,y]=m;
+    if(m&&mo>=1&&mo<=12&&d>=1&&d<=31){date=y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0");break}
+  }
+  return{total:found.length?Math.max(...found):0,date,shop:lines.find(l=>/[A-Za-z\u0621-\u064a]{3}/.test(l))||""};
+}
+$("photo").onchange=async()=>{
+  const file=$("photo").files[0];if(!file)return;
+  const mine=++job;photo=null;sync(true);
+  try{
+    const blob=await shrink(file);
+    const url=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result);f.readAsDataURL(blob)});
+    if(mine!==job)return;
+    photo=url;$("thumb").src=url;$("prev").hidden=false;
+    $("amount").value=$("note").value=$("shop").value="";
+    let d=null;try{d=await readQR(blob)}catch(e){}
+    if(mine!==job)return;
+    if(d&&Number(d[4])>0){
+      $("amount").value=Number(d[4]);$("shop").value=d[1]||"";
+      if(/^\d{4}-\d{2}-\d{2}/.test(d[3]))$("date").value=d[3].slice(0,10);
+      $("scan").textContent="قرأت رمز الفاتورة. راجع البيانات واكتب البيان، وبعدين اضغط موافق.";
+      $("save").textContent="موافق، احفظ";
+    }else{
+      if(API&&code){
+        $("scan").textContent="الذكاء الاصطناعي بيقرأ الفاتورة…";
+        try{
+          const a=await call({action:"read",img:url});
+          if(mine!==job)return;
+          if(a.total>0)$("amount").value=a.total;
+          if(/^\d{4}-\d{2}-\d{2}$/.test(a.date))$("date").value=a.date;
+          $("note").value=a.items||"";$("shop").value=a.shop||"";
+          $("scan").textContent="راجع البيانات مع الصورة، ولو صح اضغط موافق.";$("save").textContent="موافق، احفظ";
+          sync(false);return;
+        }catch(e){if(mine!==job)return}
+      }
+      $("scan").textContent="بقرأ الكتابة… أول مرة ممكن تاخد دقيقة.";
+      try{
+        const g=guess(await ocr(blob));
+        if(mine!==job)return;
+        if(g.total)$("amount").value=g.total;
+        if(g.date)$("date").value=g.date;
+        $("shop").value=g.shop;
+        $("scan").textContent=(g.total?"دي قراءة تقريبية، قارن المبلغ والتاريخ بالصورة":"ما قدرتش أحدد المبلغ، اكتبه بإيدك")+"، واكتب البيان.";
+        $("save").textContent="موافق، احفظ";
+      }catch(e){if(mine!==job)return;$("scan").textContent="القراءة ما اشتغلتش. اتأكد من النت أو اكتب البيانات بإيدك."}
+    }
+  }catch(e){if(mine!==job)return;$("scan").textContent="ما قدرتش أفتح الصورة. جرّب صورة تانية."}
+  sync(false);
+};
+function render(){
+  let i=0,o=0;
+  items.forEach(x=>x.type==="in"?i+=x.amount:o+=x.amount);
+  $("bal").textContent=fmt(Math.round((i-o)*100)/100);
+  $("in").textContent=fmt(i);$("outs").textContent=fmt(o);
+  $("msg").textContent=items.length?"":"لسه مفيش عمليات. ابدأ بتسجيل العهدة اللي استلمتها.";
+  $("list").replaceChildren(...[...items].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at).map(x=>{
+    const li=el("li",""),top=el("div","","row"),bot=el("div","","row"),info=el("small",x.date+(x.shop?"، "+x.shop:""));
+    top.append(el("b",x.note),el("span",(x.type==="in"?"+ ":"- ")+fmt(x.amount),"amt "+x.type));
+    const del=el("button","حذف");
+    del.onclick=async()=>{
+      if(del.textContent==="حذف"){del.textContent="اضغط تاني للتأكيد";setTimeout(()=>del.textContent="حذف",3000);return}
+      try{await tx("readwrite",t=>API?t.put({...x,img:null,gone:true,sent:false}):t.delete(x.id));await load();flush()}catch(e){$("msg").textContent="الحذف ما تمش. جرّب تاني."}
+    };
+    if(x.img){const a=el("a","تنزيل الفاتورة");a.href=x.img;a.download="invoice-"+x.date+".jpg";info.append(el("br",""),a)}
+    bot.append(info,del);li.append(top,bot);return li;
+  }));
+}
+$("f").onsubmit=async e=>{
+  e.preventDefault();
+  const amount=Number($("amount").value.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".").replace(/[,٬]/g,""));
+  if(!(amount>0)){$("msg").textContent="اكتب مبلغ صحيح أكبر من صفر.";return}
+  sync(true);
+  try{
+    await tx("readwrite",s=>s.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,amount,note:$("note").value.trim(),shop:$("shop").value.trim(),date:$("date").value,at:Date.now(),img:photo,sent:false}));
+    $("amount").value=$("note").value=$("shop").value="";clearPhoto();await load();flush();
+  }catch(err){$("msg").textContent="الحفظ ما تمش. ممكن مساحة التلفون خلصت."}
+  sync(false);
+};
+function save(name,text,mime){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click()}
+$("csv").onclick=()=>{
+  const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  const rows=[["التاريخ","النوع","البيان","المحل","المبلغ"],...[...items].sort((a,b)=>a.date.localeCompare(b.date)).map(x=>[x.date,x.type==="in"?"عهدة":"مصروف",x.note,x.shop,x.amount])];
+  save("ohdati-"+today()+".csv","\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n"),"text/csv");
+};
+$("backup").onclick=()=>save("ohdati-backup-"+today()+".json",JSON.stringify(items),"application/json");
+$("restore").onchange=async()=>{
+  try{
+    const data=JSON.parse(await $("restore").files[0].text());
+    const good=x=>x.id&&(x.type==="in"||x.type==="out")&&x.amount>0&&typeof x.date==="string"&&(!x.img||x.img.startsWith("data:image/"));
+    if(!data.every(good))throw 0;
+    await tx("readwrite",s=>{data.forEach(x=>s.put(x))});await load();
+    $("msg").textContent="تم استرجاع النسخة.";
+  }catch(e){$("msg").textContent="الملف ده مش نسخة احتياطية صحيحة."}
+  $("restore").value="";
+};
+$("pdf").onclick=()=>{
+  const d=new Date();d.setDate(d.getDate()-6);
+  const from=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),to=today();
+  const week=items.filter(x=>x.date>=from&&x.date<=to).sort((a,b)=>a.date.localeCompare(b.date));
+  const sum=(l,t)=>l.filter(x=>x.type===t).reduce((n,x)=>n+x.amount,0),before=items.filter(x=>x.date<from);
+  const open=sum(before,"in")-sum(before,"out"),i=sum(week,"in"),o=sum(week,"out"),box=$("report");
+  box.replaceChildren(el("h2","التقرير الأسبوعي من "+from+" إلى "+to),el("p","رصيد أول المدة: "+fmt(open)+" | المستلم: "+fmt(i)+" | المصروف: "+fmt(o)+" | المتبقي: "+fmt(open+i-o)));
+  const t=el("table","");
+  [["التاريخ","النوع","البيان","المحل","المبلغ"],...week.map(x=>[x.date,x.type==="in"?"عهدة":"مصروف",x.note,x.shop,fmt(x.amount)])].forEach(row=>{const tr=t.insertRow();row.forEach(v=>tr.insertCell().textContent=v)});
+  box.append(t,el("p","by AbdElRhmanMohamed, 0545541054"));print();
+};
+const req=indexedDB.open("ohdati",1);
+req.onupgradeneeded=()=>req.result.createObjectStore("e",{keyPath:"id"});
+req.onsuccess=async()=>{db=req.result;await load();sync(false);login();flush();navigator.storage?.persist?.()};
+req.onerror=()=>$("msg").textContent="المتصفح مانع الحفظ. افتح في وضع عادي مش خاص.";
+</script>
+</body>
+</html>
