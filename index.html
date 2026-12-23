@@ -194,6 +194,7 @@ $("photo").onchange=async()=>{
   }catch(e){if(mine!==job)return;$("scan").textContent="ما قدرتش أفتح الصورة. جرّب صورة تانية."}
   sync(false);
 };
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function render(){
   let i=0,o=0;
   items.forEach(x=>x.type==="in"?i+=x.amount:o+=x.amount);
@@ -229,7 +230,7 @@ $("f").onsubmit=async e=>{
       s.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),type,amount,note:$("note").value.trim(),shop,date,at:old?old.at:Date.now(),img,sent:false});
     });
     endEdit();await load();flush();
-  }catch(err){$("msg").textContent="الحفظ ما تمش. ممكن مساحة التلفون خلصت.";sync(false)}
+  }catch(err){$("msg").textContent="حصل خطأ: "+(err?.message||err?.name||"غير معروف");sync(false)}
 };
 function save(name,text,mime){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click()}
 $("csv").onclick=()=>{
